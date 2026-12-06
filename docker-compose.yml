@@ -1,7 +1,7 @@
 services:
   vacation-home:
     build: .
-    image: vacation-home:latest
+    image: ghcr.io/bigjew92/arrowheadcal:latest
     container_name: vacation-home
     restart: unless-stopped
     env_file: .env
