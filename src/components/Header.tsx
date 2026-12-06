@@ -8,26 +8,28 @@ export function Header({ appName, feedToken, userName }: { appName: string; feed
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-stone-100/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-      <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sky-400 dark:bg-sky-500 dark:text-slate-950">
-            <Home className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-bold leading-tight">{appName}</h1>
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">Hi, {userName.split(' ')[0]}</p>
+    <>
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-stone-100/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sky-400 dark:bg-sky-500 dark:text-slate-950">
+              <Home className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold leading-tight">{appName}</h1>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">Hi, {userName.split(' ')[0]}</p>
+            </div>
           </div>
+          <button className="btn-secondary px-3" onClick={() => setOpen(true)}>
+            <CalendarPlus className="h-4 w-4" />
+            <span>Sync</span>
+          </button>
         </div>
-        <button className="btn-secondary px-3" onClick={() => setOpen(true)}>
-          <CalendarPlus className="h-4 w-4" />
-          <span>Sync</span>
-        </button>
-      </div>
+      </header>
       <Sheet open={open} onClose={close} title="Sync to my calendar">
         <SyncInstructions feedToken={feedToken} />
       </Sheet>
-    </header>
+    </>
   );
 }
 

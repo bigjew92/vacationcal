@@ -1,0 +1,10 @@
+{
+  "/_not-found/page": "/_not-found",
+  "/api/health/route": "/api/health",
+  "/api/calendar/feed.ics/route": "/api/calendar/feed.ics",
+  "/(app)/settings/page": "/settings",
+  "/(app)/page": "/",
+  "/(app)/notes/page": "/notes",
+  "/(auth)/login/page": "/login",
+  "/(auth)/register/page": "/register"
+}
