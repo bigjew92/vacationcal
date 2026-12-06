@@ -44,10 +44,24 @@ export const supplies = sqliteTable('supplies', {
   doneAt: integer('done_at'),
 });
 
+export const checkoutItems = sqliteTable('checkout_items', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  text: text('text').notNull(),
+  done: integer('done', { mode: 'boolean' }).notNull().default(false),
+  doneBy: integer('done_by').references(() => users.id, { onDelete: 'set null' }),
+  doneAt: integer('done_at'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at').notNull(),
+});
+
 export const houseInfo = sqliteTable('house_info', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   label: text('label').notNull(),
   value: text('value').notNull(),
+  kind: text('kind', { enum: ['wifi', 'door_code', 'custom'] }).notNull().default('custom'),
+  isChecklist: integer('is_checklist', { mode: 'boolean' }).notNull().default(false),
+  checkedLines: text('checked_lines').notNull().default('[]'),
   sortOrder: integer('sort_order').notNull().default(0),
   updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
   updatedAt: integer('updated_at').notNull(),
@@ -57,6 +71,8 @@ export const notes = sqliteTable('notes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
   body: text('body').notNull(),
+  isChecklist: integer('is_checklist', { mode: 'boolean' }).notNull().default(false),
+  checkedLines: text('checked_lines').notNull().default('[]'),
   createdAt: integer('created_at').notNull(),
 });
 

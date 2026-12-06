@@ -72,13 +72,37 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  /* 2: dedicated checkout list, wifi/door_code kinds, checklist options */ `
+  CREATE TABLE checkout_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    done_at INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE house_info ADD COLUMN kind TEXT NOT NULL DEFAULT 'custom';
+  ALTER TABLE house_info ADD COLUMN is_checklist INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE house_info ADD COLUMN checked_lines TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE notes ADD COLUMN is_checklist INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE notes ADD COLUMN checked_lines TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
-const DEFAULT_HOUSE_INFO: [string, string][] = [
-  ['Wi-Fi', 'Network: \nPassword: '],
-  ['Door / lockbox code', ''],
-  ['Trash & recycling day', ''],
-  ['Checkout checklist', '- Strip beds & start laundry\n- Run dishwasher\n- Take out trash\n- Lock all doors & windows\n- Set thermostat'],
+const DEFAULT_HOUSE_INFO: [string, string, 'wifi' | 'door_code' | 'custom'][] = [
+  ['Wi-Fi', 'Network: \nPassword: ', 'wifi'],
+  ['Door / lockbox code', '', 'door_code'],
+  ['Trash & recycling day', '', 'custom'],
+];
+
+const DEFAULT_CHECKOUT_ITEMS = [
+  'Strip beds & start laundry',
+  'Run dishwasher',
+  'Take out trash',
+  'Lock all doors & windows',
+  'Set thermostat',
 ];
 
 function migrate(sqlite: Database.Database) {
@@ -99,11 +123,64 @@ function migrate(sqlite: Database.Database) {
   const seeded = sqlite.prepare(`SELECT value FROM settings WHERE key = 'house_info_seeded'`).get();
   if (!seeded) {
     const insert = sqlite.prepare(
-      `INSERT INTO house_info (label, value, sort_order, updated_at) VALUES (?, ?, ?, ?)`,
+      `INSERT INTO house_info (label, value, kind, sort_order, updated_at) VALUES (?, ?, ?, ?, ?)`,
     );
     sqlite.transaction(() => {
-      DEFAULT_HOUSE_INFO.forEach(([label, value], i) => insert.run(label, value, i, now));
+      DEFAULT_HOUSE_INFO.forEach(([label, value, kind], i) => insert.run(label, value, kind, i, now));
       sqlite.prepare(`INSERT INTO settings (key, value) VALUES ('house_info_seeded', '1')`).run();
+    })();
+  }
+
+  // Ensure dedicated Wi-Fi, Door code, and Checkout checklist exist (migrating legacy rows if present).
+  const v2Migrated = sqlite.prepare(`SELECT value FROM settings WHERE key = 'dedicated_sections_v2'`).get();
+  if (!v2Migrated) {
+    sqlite.transaction(() => {
+      // Tag existing Wi-Fi & Door code rows or create them if missing.
+      const wifiRow = sqlite
+        .prepare(`SELECT id FROM house_info WHERE kind = 'wifi' OR lower(label) IN ('wi-fi', 'wifi') LIMIT 1`)
+        .get() as { id: number } | undefined;
+      if (wifiRow) {
+        sqlite.prepare(`UPDATE house_info SET kind = 'wifi' WHERE id = ?`).run(wifiRow.id);
+      } else {
+        sqlite
+          .prepare(`INSERT INTO house_info (label, value, kind, sort_order, updated_at) VALUES ('Wi-Fi', 'Network: \nPassword: ', 'wifi', 0, ?)`)
+          .run(now);
+      }
+
+      const doorRow = sqlite
+        .prepare(`SELECT id FROM house_info WHERE kind = 'door_code' OR lower(label) LIKE '%door%' OR lower(label) LIKE '%lock%' LIMIT 1`)
+        .get() as { id: number } | undefined;
+      if (doorRow) {
+        sqlite.prepare(`UPDATE house_info SET kind = 'door_code' WHERE id = ?`).run(doorRow.id);
+      } else {
+        sqlite
+          .prepare(`INSERT INTO house_info (label, value, kind, sort_order, updated_at) VALUES ('Door / lockbox code', '', 'door_code', 1, ?)`)
+          .run(now);
+      }
+
+      // Migrate legacy Checkout checklist row into checkout_items if checkout_items is empty.
+      const existingCount = (sqlite.prepare(`SELECT COUNT(*) AS c FROM checkout_items`).get() as { c: number }).c;
+      const legacyCheckout = sqlite
+        .prepare(`SELECT id, value FROM house_info WHERE lower(label) LIKE '%checkout%' LIMIT 1`)
+        .get() as { id: number; value: string } | undefined;
+      if (existingCount === 0) {
+        const lines = legacyCheckout?.value
+          ? legacyCheckout.value
+              .split(/\r?\n/)
+              .map((l) => l.replace(/^\s*[-*•]\s*/, '').trim())
+              .filter(Boolean)
+          : DEFAULT_CHECKOUT_ITEMS;
+        const itemsToSeed = lines.length > 0 ? lines : DEFAULT_CHECKOUT_ITEMS;
+        const insertCheckout = sqlite.prepare(
+          `INSERT INTO checkout_items (text, sort_order, created_at) VALUES (?, ?, ?)`,
+        );
+        itemsToSeed.forEach((text, i) => insertCheckout.run(text, i, now));
+      }
+      if (legacyCheckout) {
+        sqlite.prepare(`DELETE FROM house_info WHERE id = ?`).run(legacyCheckout.id);
+      }
+
+      sqlite.prepare(`INSERT INTO settings (key, value) VALUES ('dedicated_sections_v2', '1')`).run();
     })();
   }
 }

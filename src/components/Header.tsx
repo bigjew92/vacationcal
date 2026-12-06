@@ -40,6 +40,7 @@ function SyncInstructions({ feedToken }: { feedToken: string }) {
   const [copied, setCopied] = useState(false);
 
   const webcalUrl = httpsUrl.replace(/^https?:\/\//, 'webcal://');
+  const googleCalUrl = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`;
 
   const copy = async () => {
     try {
@@ -71,7 +72,14 @@ function SyncInstructions({ feedToken }: { feedToken: string }) {
       </section>
 
       <section className="space-y-2">
-        <h3 className="font-semibold">Google Calendar / Outlook</h3>
+        <h3 className="font-semibold">Google Calendar</h3>
+        <a href={googleCalUrl} target="_blank" rel="noopener noreferrer" className="btn-primary w-full">
+          <CalendarPlus className="h-4 w-4" /> Subscribe in Google Calendar
+        </a>
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="font-semibold">Outlook / other calendar apps</h3>
         <div className="flex gap-2">
           <input readOnly value={httpsUrl} className="input font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Calendar feed URL" />
           <button onClick={copy} className="btn-secondary shrink-0" aria-label="Copy URL">
@@ -79,13 +87,6 @@ function SyncInstructions({ feedToken }: { feedToken: string }) {
             {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">
-          <li>
-            On a computer, open <span className="font-medium">calendar.google.com</span> → <span className="font-medium">Other calendars +</span> →{' '}
-            <span className="font-medium">From URL</span>.
-          </li>
-          <li>Paste the URL and click <span className="font-medium">Add calendar</span>. It syncs to your phone automatically.</li>
-        </ol>
       </section>
 
       <p className="text-xs text-slate-500 dark:text-slate-400">

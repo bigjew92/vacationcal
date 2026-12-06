@@ -1,16 +1,41 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, lte } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { getDb, schema } from '@/db';
 import { requireUser } from '@/lib/auth';
+import { CheckoutChecklist, type CheckoutItemView } from '@/components/notes/CheckoutChecklist';
 import { SuppliesList, type SupplyView } from '@/components/notes/SuppliesList';
-import { HouseInfo, type InfoView } from '@/components/notes/HouseInfo';
+import { DedicatedAccessSections, HouseInfo, type InfoView } from '@/components/notes/HouseInfo';
 import { NotesFeed, type NoteView } from '@/components/notes/NotesFeed';
+
+const CHECKOUT_RESET_MS = 24 * 60 * 60 * 1000;
 
 export default async function NotesPage() {
   const user = await requireUser();
   const db = getDb();
   const adder = alias(schema.users, 'adder');
   const doer = alias(schema.users, 'doer');
+  const checkoutDoer = alias(schema.users, 'checkout_doer');
+
+  // Reset checkout items that were marked done 24+ hours ago.
+  const cutoff = Date.now() - CHECKOUT_RESET_MS;
+  db.update(schema.checkoutItems)
+    .set({ done: false, doneBy: null, doneAt: null })
+    .where(and(eq(schema.checkoutItems.done, true), isNotNull(schema.checkoutItems.doneAt), lte(schema.checkoutItems.doneAt, cutoff)))
+    .run();
+
+  const checkoutItems: CheckoutItemView[] = db
+    .select({
+      id: schema.checkoutItems.id,
+      text: schema.checkoutItems.text,
+      done: schema.checkoutItems.done,
+      doneAt: schema.checkoutItems.doneAt,
+      doneByName: checkoutDoer.name,
+      createdById: schema.checkoutItems.createdBy,
+    })
+    .from(schema.checkoutItems)
+    .leftJoin(checkoutDoer, eq(checkoutDoer.id, schema.checkoutItems.doneBy))
+    .orderBy(asc(schema.checkoutItems.sortOrder), asc(schema.checkoutItems.id))
+    .all();
 
   const supplies: SupplyView[] = db
     .select({
@@ -29,16 +54,29 @@ export default async function NotesPage() {
     .orderBy(asc(schema.supplies.done), desc(schema.supplies.createdAt))
     .all();
 
-  const info: InfoView[] = db
-    .select({ id: schema.houseInfo.id, label: schema.houseInfo.label, value: schema.houseInfo.value })
+  const allInfo: InfoView[] = db
+    .select({
+      id: schema.houseInfo.id,
+      label: schema.houseInfo.label,
+      value: schema.houseInfo.value,
+      kind: schema.houseInfo.kind,
+      isChecklist: schema.houseInfo.isChecklist,
+      checkedLines: schema.houseInfo.checkedLines,
+    })
     .from(schema.houseInfo)
     .orderBy(asc(schema.houseInfo.sortOrder), asc(schema.houseInfo.id))
     .all();
+
+  const wifi = allInfo.find((i) => i.kind === 'wifi');
+  const doorCode = allInfo.find((i) => i.kind === 'door_code');
+  const customInfo = allInfo.filter((i) => i.kind === 'custom');
 
   const notes: NoteView[] = db
     .select({
       id: schema.notes.id,
       body: schema.notes.body,
+      isChecklist: schema.notes.isChecklist,
+      checkedLines: schema.notes.checkedLines,
       createdAt: schema.notes.createdAt,
       userId: schema.notes.userId,
       userName: schema.users.name,
@@ -53,8 +91,10 @@ export default async function NotesPage() {
   const isAdmin = user.role === 'admin';
   return (
     <div className="space-y-6">
+      <DedicatedAccessSections wifi={wifi} doorCode={doorCode} isAdmin={isAdmin} />
+      <CheckoutChecklist items={checkoutItems} currentUserId={user.id} isAdmin={isAdmin} />
       <SuppliesList items={supplies} currentUserId={user.id} isAdmin={isAdmin} />
-      <HouseInfo items={info} isAdmin={isAdmin} />
+      <HouseInfo items={customInfo} isAdmin={isAdmin} />
       <NotesFeed notes={notes} currentUserId={user.id} isAdmin={isAdmin} />
     </div>
   );
