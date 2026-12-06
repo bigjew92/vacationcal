@@ -1,0 +1,11 @@
+services:
+  vacation-home:
+    build: .
+    image: vacation-home:latest
+    container_name: vacation-home
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
