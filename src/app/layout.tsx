@@ -1,4 +1,5 @@
 import { getAppName } from '@/lib/config';
+import { ServiceWorkerRegistrar } from '@/components/ServiceWorkerRegistrar';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
@@ -8,7 +9,14 @@ export function generateMetadata(): Metadata {
     title: appName,
     description: `Shared calendar and notes for ${appName}`,
     appleWebApp: { capable: true, title: appName, statusBarStyle: 'default' },
-    icons: { icon: '/icon.svg', apple: '/icon.svg' },
+    icons: {
+      icon: [
+        { url: '/icon.svg', type: 'image/svg+xml' },
+        { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      ],
+      apple: '/apple-touch-icon.png',
+    },
   };
 }
 
@@ -31,7 +39,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <ServiceWorkerRegistrar />
+      </body>
     </html>
   );
 }
