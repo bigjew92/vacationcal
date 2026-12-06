@@ -6,10 +6,12 @@ export const dynamic = 'force-dynamic';
 export default function manifest(): MetadataRoute.Manifest {
   const appName = getAppName();
   return {
+    id: '/',
     name: appName,
     short_name: appName,
     description: `Shared calendar and notes for ${appName}`,
     start_url: '/',
+    scope: '/',
     display: 'standalone',
     background_color: '#f5f5f4',
     theme_color: '#0f172a',
