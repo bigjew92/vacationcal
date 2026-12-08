@@ -1,11 +1,10 @@
 services:
   vacation-home:
-    build: .
     image: ghcr.io/bigjew92/arrowheadcal:latest
     container_name: vacation-home
     restart: unless-stopped
     env_file: .env
     ports:
-      - "3005:3000"
+      - "3000:3000"
     volumes:
-      - /volume1/docker/arrowhead/data:/app/data
+      - ./data:/app/data

@@ -9,12 +9,13 @@ A self-hosted, mobile-first web app for a shared family vacation home: a color-c
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/bigjew92/arrowheadcal/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/bigjew92/arrowheadcal/main/.env.example
 # Put a long random value in SESSION_SECRET:
 #   openssl rand -base64 48
 # and set NEXT_PUBLIC_APP_NAME (e.g. "Lake House").
 
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open `https://<your-hostname>` (see [reverse proxy](#reverse-proxy--cloudflare-tunnel)). **The first account you create becomes the admin.** Everyone else joins with an invite code (Settings → Admin → *New invite*), so no email/SMTP setup is needed.
@@ -24,7 +25,7 @@ Data lives in `./data/vacation-home.db` on the host (mapped to `/app/data`). The
 ### Updating
 
 ```bash
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 ### Backups
@@ -99,9 +100,9 @@ Keep the `Host` header intact. Next.js server actions reject requests whose orig
 - **Accounts:** the first user is admin. Admins create single-use invite codes (14-day expiry, shareable link), reset forgotten passwords (generates a temporary password and signs that user out everywhere), promote or demote admins, remove members, and edit or delete any booking or note. Sessions last 30 days (HTTP-only cookie). Changing your password signs out your other devices.
 - **Calendar:** monthly grid in each member's color. Tap a check-in day, then a check-out day, or use **+ Book Stay**. An upcoming-stays list sits below the grid. The check-out day is shown faded, and a same-day turnover is *not* a conflict.
 - **Conflicts:** overlapping stays are blocked unless the booker turns on **Allow overlap** (sharing the house). Shared stays get a badge.
-- **Calendar feed:** `GET /api/calendar/feed.ics?token=…` serves all-day `VEVENT`s (DATE values, so no timezone drift). The **Sync** button in the header offers a `webcal://` link for Apple and a copyable URL for Google. Admins can rotate the token in Settings.
-- **House Notes:** a supplies checklist (shows who added or checked off each item, plus *Clear completed*), admin-editable pinned info (Wi-Fi, door code, trash day, checkout checklist; seeded on first boot), and a general maintenance notes feed.
-- **Light / dark / system theme**, 44px+ touch targets, sticky bottom navigation, and iPhone safe-area support. Use "Add to Home Screen" for an app-like experience.
+- **Calendar feed:** `GET /api/calendar/feed.ics?token=…` serves all-day `VEVENT`s (DATE values, so no timezone drift). The **Sync** button in the header offers one-tap subscribe buttons for Apple Calendar and Google Calendar plus a copyable URL for Outlook/other apps. Admins can rotate the token in Settings.
+- **House Notes:** dedicated admin-editable **Wi-Fi** (with Share button and scannable QR code) and **Door lock code** sections, a **Checkout checklist** that automatically resets items 24 hours after they're checked off, a **Supplies & shopping** checklist, custom **House info** cards (with optional checkbox mode), and a general **Maintenance & notes** feed (also with optional checklist mode).
+- **PWA & mobile-first UI:** installable Progressive Web App with offline fallback, light / dark / system theme, 44px+ touch targets, sticky bottom navigation, and iPhone safe-area support.
 
 ---
 
