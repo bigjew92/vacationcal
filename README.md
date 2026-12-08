@@ -9,8 +9,8 @@ A self-hosted, mobile-first web app for a shared family vacation home: a color-c
 ## Quick start (Docker)
 
 ```bash
-curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/bigjew92/arrowheadcal/main/docker-compose.yml
-curl -fsSL -o .env https://raw.githubusercontent.com/bigjew92/arrowheadcal/main/.env.example
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/bigjew92/vacationcal/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/bigjew92/vacationcal/main/.env.example
 # Put a long random value in SESSION_SECRET:
 #   openssl rand -base64 48
 # and set NEXT_PUBLIC_APP_NAME (e.g. "Lake House").
