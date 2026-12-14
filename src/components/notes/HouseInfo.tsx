@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { Check, Copy, KeyRound, Pencil, Pin, Plus, QrCode, Share2, Trash2, Wifi } from 'lucide-react';
+import { Check, Copy, KeyRound, Pencil, Phone, Pin, Plus, QrCode, Share2, Trash2, Wifi } from 'lucide-react';
 import QRCode from 'qrcode';
 import { deleteHouseInfoAction, saveHouseInfoAction, toggleHouseInfoLineAction } from '@/app/actions/house';
 import { FormMessage, Sheet, SubmitButton, useFormAction } from '../ui';
 import { ChecklistLines } from './ChecklistLines';
 
-export type InfoKind = 'wifi' | 'door_code' | 'custom';
+export type InfoKind = 'wifi' | 'door_code' | 'contacts' | 'custom';
 
 export type InfoView = {
   id: number;
@@ -101,6 +101,25 @@ export function DedicatedAccessSections({
       {editing && <InfoEditor key={editing.key} item={editing.item} onClose={close} />}
       {wifi && <WifiQrSheet open={wifiQrOpen} value={wifi.value} onClose={() => setWifiQrOpen(false)} />}
     </div>
+  );
+}
+
+export function ContactsSection({ contacts, isAdmin }: { contacts?: InfoView; isAdmin: boolean }) {
+  const [editing, setEditing] = useState<{ key: number; item: InfoView } | null>(null);
+  if (!contacts) return null;
+  return (
+    <section>
+      <h2 className="section-title">
+        <Phone className="h-5 w-5" /> Emergency &amp; local contacts
+      </h2>
+      <InfoCard
+        item={contacts}
+        hideLabel
+        isAdmin={isAdmin}
+        onEdit={() => setEditing({ key: Date.now(), item: contacts })}
+      />
+      {editing && <InfoEditor key={editing.key} item={editing.item} onClose={() => setEditing(null)} />}
+    </section>
   );
 }
 
@@ -210,7 +229,7 @@ function InfoCard({
 function InfoEditor({ item, onClose }: { item?: InfoView; onClose: () => void }) {
   const { state, onSubmit, pending } = useFormAction(saveHouseInfoAction);
   const [deleting, startDelete] = useTransition();
-  const isDedicated = item?.kind === 'wifi' || item?.kind === 'door_code';
+  const isDedicated = item?.kind === 'wifi' || item?.kind === 'door_code' || item?.kind === 'contacts';
 
   useEffect(() => {
     if (state.ok) onClose();
@@ -232,15 +251,27 @@ function InfoEditor({ item, onClose }: { item?: InfoView; onClose: () => void })
         )}
         <div>
           <label className="label" htmlFor="value">
-            {item?.kind === 'wifi' ? 'Network & password' : item?.kind === 'door_code' ? 'Door lock code & instructions' : 'Details'}
+            {item?.kind === 'wifi'
+              ? 'Network & password'
+              : item?.kind === 'door_code'
+                ? 'Door lock code & instructions'
+                : item?.kind === 'contacts'
+                  ? 'Plumber, electrician, neighbor, urgent care, etc.'
+                  : 'Details'}
           </label>
           <textarea
             id="value"
             name="value"
-            rows={isDedicated ? 3 : 6}
+            rows={item?.kind === 'wifi' || item?.kind === 'door_code' ? 3 : 6}
             className="input"
             defaultValue={item?.value}
-            placeholder={item?.kind === 'door_code' ? 'e.g. 1234#' : undefined}
+            placeholder={
+              item?.kind === 'door_code'
+                ? 'e.g. 1234#'
+                : item?.kind === 'contacts'
+                  ? 'e.g.\nCaretaker: (555) 123-4567\nPlumber: (555) 987-6543'
+                  : undefined
+            }
             maxLength={4000}
           />
         </div>

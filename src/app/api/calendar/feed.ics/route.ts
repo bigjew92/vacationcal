@@ -41,6 +41,8 @@ export async function GET(req: Request) {
   const host = new URL(req.url).host;
   for (const { b, name } of rows) {
     const desc: string[] = [];
+    if (b.arrivalTime) desc.push(`Arrival: ${b.arrivalTime}`);
+    if (b.departureTime) desc.push(`Departure: ${b.departureTime}`);
     if (b.notes) desc.push(b.notes);
     if (b.guestCount) desc.push(`Guests: ${b.guestCount}`);
     if (b.allowOverlap) desc.push('(Shared stay)');

@@ -42,6 +42,13 @@ export function BookingSheet({
             {booking.guestCount ? ` · ${booking.guestCount} guests` : ''}
             {booking.allowOverlap ? ' · Open to sharing' : ''}
           </p>
+          {(booking.arrivalTime || booking.departureTime) && (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {booking.arrivalTime ? `Arriving: ${booking.arrivalTime}` : ''}
+              {booking.arrivalTime && booking.departureTime ? ' · ' : ''}
+              {booking.departureTime ? `Leaving: ${booking.departureTime}` : ''}
+            </p>
+          )}
           {booking.notes && <p className="whitespace-pre-wrap rounded-xl bg-stone-100 p-3 text-sm dark:bg-slate-800">{booking.notes}</p>}
           <button className="btn-secondary w-full" onClick={onClose}>Close</button>
         </div>
@@ -99,6 +106,33 @@ export function BookingSheet({
             {nights} night{nights === 1 ? '' : 's'}
           </p>
         )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="label" htmlFor="arrivalTime">Arrival time (optional)</label>
+            <input
+              id="arrivalTime"
+              name="arrivalTime"
+              type="text"
+              maxLength={40}
+              className="input"
+              defaultValue={booking?.arrivalTime ?? ''}
+              placeholder="e.g. ~6 PM"
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="departureTime">Departure time (optional)</label>
+            <input
+              id="departureTime"
+              name="departureTime"
+              type="text"
+              maxLength={40}
+              className="input"
+              defaultValue={booking?.departureTime ?? ''}
+              placeholder="e.g. Noon"
+            />
+          </div>
+        </div>
 
         <div>
           <label className="label" htmlFor="guestCount">

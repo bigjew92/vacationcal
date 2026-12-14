@@ -1,18 +1,20 @@
 'use client';
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
-import { Check, ChevronDown, ChevronRight, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, ListChecks, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
-  addCheckoutItemAction,
-  deleteCheckoutItemAction,
-  resetCheckoutListAction,
-  saveCheckoutListAction,
-  toggleCheckoutItemAction,
+  addChecklistItemAction,
+  deleteChecklistItemAction,
+  resetChecklistAction,
+  saveChecklistBulkAction,
+  toggleChecklistItemAction,
 } from '@/app/actions/house';
 import { timeAgo } from '@/lib/dates';
 import { FormMessage, Sheet, SubmitButton, useFormAction } from '../ui';
 
-export type CheckoutItemView = {
+export type ChecklistKind = 'checkout' | 'arrival';
+
+export type ChecklistItemView = {
   id: number;
   section: string;
   text: string;
@@ -22,9 +24,9 @@ export type CheckoutItemView = {
   createdById: number | null;
 };
 
-type SectionGroup = { key: string; section: string; items: CheckoutItemView[] };
+type SectionGroup = { key: string; section: string; items: ChecklistItemView[] };
 
-function groupBySection(items: CheckoutItemView[]): SectionGroup[] {
+function groupBySection(items: ChecklistItemView[]): SectionGroup[] {
   const groups: SectionGroup[] = [];
   for (const item of items) {
     const last = groups[groups.length - 1];
@@ -37,7 +39,7 @@ function groupBySection(items: CheckoutItemView[]): SectionGroup[] {
   return groups;
 }
 
-function serializeChecklist(items: CheckoutItemView[]): string {
+function serializeChecklist(items: ChecklistItemView[]): string {
   const lines: string[] = [];
   let prevSection = '';
   for (const item of items) {
@@ -54,12 +56,16 @@ function serializeChecklist(items: CheckoutItemView[]): string {
   return lines.join('\n');
 }
 
-export function CheckoutChecklist({
+export function ChecklistSection({
+  kind,
+  title,
   items,
   currentUserId,
   isAdmin,
 }: {
-  items: CheckoutItemView[];
+  kind: ChecklistKind;
+  title: string;
+  items: ChecklistItemView[];
   currentUserId: number;
   isAdmin: boolean;
 }) {
@@ -73,19 +79,20 @@ export function CheckoutChecklist({
   const toggle = (id: number, done: boolean) =>
     startTransition(async () => {
       setOptimistic({ id, done });
-      await toggleCheckoutItemAction(id, done);
+      await toggleChecklistItemAction(kind, id, done);
     });
 
   const total = optimistic.length;
   const remaining = optimistic.filter((i) => !i.done).length;
   const completed = total - remaining;
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+  const Icon = kind === 'arrival' ? ListChecks : ClipboardCheck;
 
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="section-title mb-0">
-          <ClipboardCheck className="h-5 w-5" /> Checkout checklist
+          <Icon className="h-5 w-5" /> {title}
           {remaining > 0 && (
             <span className="rounded-full bg-sky-100 px-2 text-xs font-semibold text-sky-800 dark:bg-sky-900 dark:text-sky-200">
               {remaining}
@@ -122,13 +129,15 @@ export function CheckoutChecklist({
 
         <button type="button" className="btn-primary w-full justify-between" onClick={() => setSheetOpen(true)}>
           <span className="flex items-center gap-2">
-            <ClipboardCheck className="h-4 w-4" /> Open checklist
+            <Icon className="h-4 w-4" /> Open checklist
           </span>
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>
 
-      <CheckoutSheet
+      <ChecklistSheet
+        kind={kind}
+        title={title}
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         items={optimistic}
@@ -138,13 +147,15 @@ export function CheckoutChecklist({
       />
 
       {editingKey !== null && (
-        <CheckoutBulkEditor key={editingKey} items={items} onClose={() => setEditingKey(null)} />
+        <ChecklistBulkEditor key={editingKey} kind={kind} title={title} items={items} onClose={() => setEditingKey(null)} />
       )}
     </section>
   );
 }
 
-function CheckoutSheet({
+function ChecklistSheet({
+  kind,
+  title,
   open,
   onClose,
   items,
@@ -152,23 +163,24 @@ function CheckoutSheet({
   currentUserId,
   isAdmin,
 }: {
+  kind: ChecklistKind;
+  title: string;
   open: boolean;
   onClose: () => void;
-  items: CheckoutItemView[];
+  items: ChecklistItemView[];
   onToggle: (id: number, done: boolean) => void;
   currentUserId: number;
   isAdmin: boolean;
 }) {
-  const { state, onSubmit } = useFormAction(addCheckoutItemAction);
+  const addAction = addChecklistItemAction.bind(null, kind);
+  const { state, onSubmit } = useFormAction(addAction);
   const formRef = useRef<HTMLFormElement>(null);
   const [, startTransition] = useTransition();
   const groups = groupBySection(items);
-
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!open) return;
-    // Default to expanding the first incomplete section (or all if single group).
     const initial: Record<string, boolean> = {};
     const firstIncomplete = groups.find((g) => g.items.some((i) => !i.done)) ?? groups[0];
     if (firstIncomplete) initial[firstIncomplete.key] = true;
@@ -185,7 +197,7 @@ function CheckoutSheet({
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   return (
-    <Sheet open={open} onClose={onClose} title="Checkout checklist">
+    <Sheet open={open} onClose={onClose} title={title}>
       <div className="space-y-4">
         {total > 0 && (
           <div className="space-y-1.5">
@@ -208,19 +220,19 @@ function CheckoutSheet({
           <input
             name="text"
             className="input"
-            placeholder="Add a checkout step…"
+            placeholder="Add a step…"
             maxLength={200}
             autoComplete="off"
-            aria-label="New checkout step"
+            aria-label="New checklist step"
           />
-          <button type="submit" className="btn-primary shrink-0 px-3" aria-label="Add checkout step">
+          <button type="submit" className="btn-primary shrink-0 px-3" aria-label="Add step">
             <Plus className="h-5 w-5" />
           </button>
         </form>
         <FormMessage state={state.ok ? {} : state} />
 
         {items.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">No checkout steps yet.</p>
+          <p className="py-6 text-center text-sm text-slate-500">No steps yet.</p>
         ) : (
           <div className="space-y-2">
             {groups.map((group) => {
@@ -228,7 +240,7 @@ function CheckoutSheet({
               const groupTotal = group.items.length;
               const allGroupDone = groupDone === groupTotal;
               const isOpen = groups.length === 1 ? true : !!expanded[group.key];
-              const title = group.section || 'Steps';
+              const sectionTitle = group.section || 'Steps';
 
               return (
                 <div key={group.key} className="overflow-hidden rounded-2xl border border-stone-200 dark:border-slate-800">
@@ -239,9 +251,9 @@ function CheckoutSheet({
                       aria-expanded={isOpen}
                       className="flex min-h-[48px] w-full items-center justify-between gap-2 bg-stone-50 px-3.5 py-2.5 text-left dark:bg-slate-800/60"
                     >
-                      <span className="flex min-w-0 items-center gap-2 font-semibold text-sm">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
                         {isOpen ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
-                        <span className="truncate">{title}</span>
+                        <span className="truncate">{sectionTitle}</span>
                       </span>
                       <span
                         className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -289,7 +301,7 @@ function CheckoutSheet({
                               type="button"
                               className="icon-btn text-slate-400"
                               aria-label={`Delete ${i.text}`}
-                              onClick={() => startTransition(() => deleteCheckoutItemAction(i.id))}
+                              onClick={() => startTransition(() => deleteChecklistItemAction(kind, i.id))}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -305,7 +317,7 @@ function CheckoutSheet({
         )}
 
         {completed > 0 && (
-          <button type="button" className="btn-secondary w-full" onClick={() => startTransition(() => resetCheckoutListAction())}>
+          <button type="button" className="btn-secondary w-full" onClick={() => startTransition(() => resetChecklistAction(kind))}>
             <RotateCcw className="h-4 w-4" /> Reset checklist ({completed})
           </button>
         )}
@@ -314,14 +326,25 @@ function CheckoutSheet({
   );
 }
 
-function CheckoutBulkEditor({ items, onClose }: { items: CheckoutItemView[]; onClose: () => void }) {
-  const { state, onSubmit, pending } = useFormAction(saveCheckoutListAction);
+function ChecklistBulkEditor({
+  kind,
+  title,
+  items,
+  onClose,
+}: {
+  kind: ChecklistKind;
+  title: string;
+  items: ChecklistItemView[];
+  onClose: () => void;
+}) {
+  const saveAction = saveChecklistBulkAction.bind(null, kind);
+  const { state, onSubmit, pending } = useFormAction(saveAction);
   useEffect(() => {
     if (state.ok) onClose();
   }, [state, onClose]);
 
   return (
-    <Sheet open onClose={onClose} title="Edit checkout checklist">
+    <Sheet open onClose={onClose} title={`Edit ${title.toLowerCase()}`}>
       <form onSubmit={onSubmit} className="space-y-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">
           One step per line. Start a line with <code className="font-mono"># Section Name</code> to group steps under a collapsible heading.
@@ -332,7 +355,7 @@ function CheckoutBulkEditor({ items, onClose }: { items: CheckoutItemView[]; onC
           className="input font-mono text-xs leading-relaxed"
           defaultValue={serializeChecklist(items)}
           maxLength={12000}
-          aria-label="Checkout checklist items"
+          aria-label={`${title} items`}
         />
         <FormMessage state={state.ok ? {} : state} />
         <SubmitButton pending={pending} className="btn-primary w-full">

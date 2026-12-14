@@ -2,9 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { and, eq, gt, lt, ne } from 'drizzle-orm';
-import { getDb, schema } from '@/db';
+import { getDb, recordAudit, schema } from '@/db';
 import { requireUser } from '@/lib/auth';
 import { formatShort, isValidIsoDate, nightsBetween } from '@/lib/dates';
+import { notifyUsers } from '@/lib/notifications';
 import { str, type ActionState } from '@/lib/action-state';
 
 export async function saveBookingAction(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -14,6 +15,8 @@ export async function saveBookingAction(_: ActionState, fd: FormData): Promise<A
   const id = Number(str(fd, 'id')) || null;
   const startDate = str(fd, 'startDate', 10);
   const endDate = str(fd, 'endDate', 10);
+  const arrivalTime = str(fd, 'arrivalTime', 40) || null;
+  const departureTime = str(fd, 'departureTime', 40) || null;
   const guestsRaw = str(fd, 'guestCount', 4);
   const notes = str(fd, 'notes', 1000) || null;
   const allowOverlap = fd.get('allowOverlap') === 'on';
@@ -63,14 +66,25 @@ export async function saveBookingAction(_: ActionState, fd: FormData): Promise<A
   const now = Date.now();
   if (id) {
     db.update(schema.bookings)
-      .set({ startDate, endDate, guestCount, notes, allowOverlap, updatedAt: now })
+      .set({ startDate, endDate, arrivalTime, departureTime, guestCount, notes, allowOverlap, updatedAt: now })
       .where(eq(schema.bookings.id, id))
       .run();
   } else {
     db.insert(schema.bookings)
-      .values({ userId: user.id, startDate, endDate, guestCount, notes, allowOverlap, createdAt: now, updatedAt: now })
+      .values({ userId: user.id, startDate, endDate, arrivalTime, departureTime, guestCount, notes, allowOverlap, createdAt: now, updatedAt: now })
       .run();
   }
+
+  const rangeLabel = `${formatShort(startDate)}–${formatShort(endDate)}`;
+  recordAudit(user.id, user.name, id ? 'Updated stay' : 'Booked stay', rangeLabel);
+  void notifyUsers({
+    event: 'booking',
+    actorUserId: user.id,
+    title: id ? `${user.name} updated a stay` : `${user.name} booked a stay`,
+    body: `${user.name} ${id ? 'updated' : 'booked'} ${rangeLabel}${arrivalTime ? ` (arriving ${arrivalTime})` : ''}.`,
+    url: '/',
+  }).catch(() => {});
+
   revalidatePath('/');
   return { ok: true, message: id ? 'Booking updated.' : 'Stay booked!' };
 }
@@ -84,6 +98,17 @@ export async function deleteBookingAction(id: number): Promise<ActionState> {
     return { error: 'You can only cancel your own bookings.' };
   }
   db.delete(schema.bookings).where(eq(schema.bookings.id, id)).run();
+
+  const rangeLabel = `${formatShort(existing.startDate)}–${formatShort(existing.endDate)}`;
+  recordAudit(user.id, user.name, 'Canceled stay', rangeLabel);
+  void notifyUsers({
+    event: 'booking',
+    actorUserId: user.id,
+    title: `${user.name} canceled a stay`,
+    body: `${user.name} canceled the stay for ${rangeLabel}.`,
+    url: '/',
+  }).catch(() => {});
+
   revalidatePath('/');
   return { ok: true };
 }

@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useOptimistic, useRef, useTransition } from 'react';
-import { Check, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { Check, Hand, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import {
   addSupplyAction,
+  claimSupplyAction,
   clearCompletedSuppliesAction,
   deleteSupplyAction,
   toggleSupplyAction,
@@ -19,11 +20,13 @@ export type SupplyView = {
   addedById: number | null;
   addedByName: string | null;
   addedByColor: string | null;
+  claimedById: number | null;
+  claimedByName: string | null;
   doneByName: string | null;
 };
 
 export function SuppliesList({ items, currentUserId, isAdmin }: { items: SupplyView[]; currentUserId: number; isAdmin: boolean }) {
-  const { state, onSubmit, pending } = useFormAction(addSupplyAction);
+  const { state, onSubmit } = useFormAction(addSupplyAction);
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [, startTransition] = useTransition();
@@ -68,37 +71,50 @@ export function SuppliesList({ items, currentUserId, isAdmin }: { items: SupplyV
           <p className="py-4 text-center text-sm text-slate-500">The list is empty. Nice!</p>
         ) : (
           <ul className="divide-y divide-stone-100 dark:divide-slate-800">
-            {optimistic.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 py-1">
-                <button
-                  onClick={() => toggle(i.id, !i.done)}
-                  role="checkbox"
-                  aria-checked={i.done}
-                  aria-label={i.text}
-                  className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
-                >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
-                      i.done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300 dark:border-slate-600'
-                    }`}
+            {optimistic.map((i) => {
+              const claimedByMe = i.claimedById === currentUserId;
+              return (
+                <li key={i.id} className="flex items-center gap-2 py-1">
+                  <button
+                    onClick={() => toggle(i.id, !i.done)}
+                    role="checkbox"
+                    aria-checked={i.done}
+                    aria-label={i.text}
+                    className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
                   >
-                    {i.done && <Check className="h-4 w-4" strokeWidth={3} />}
-                  </span>
-                  <span className="min-w-0">
-                    <span className={`block break-words ${i.done ? 'text-slate-400 line-through' : ''}`}>{i.text}</span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
-                      {i.addedByName ?? 'Someone'} · {timeAgo(i.createdAt)}
-                      {i.done && i.doneByName ? ` · ✓ ${i.doneByName}` : ''}
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                        i.done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300 dark:border-slate-600'
+                      }`}
+                    >
+                      {i.done && <Check className="h-4 w-4" strokeWidth={3} />}
                     </span>
-                  </span>
-                </button>
-                {(isAdmin || i.addedById === currentUserId) && (
-                  <button className="icon-btn text-slate-400" aria-label={`Delete ${i.text}`} onClick={() => startTransition(() => deleteSupplyAction(i.id))}>
-                    <Trash2 className="h-4 w-4" />
+                    <span className="min-w-0">
+                      <span className={`block break-words ${i.done ? 'text-slate-400 line-through' : ''}`}>{i.text}</span>
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        {i.addedByName ?? 'Someone'} · {timeAgo(i.createdAt)}
+                        {!i.done && i.claimedByName ? ` · Bringing: ${i.claimedByName.split(' ')[0]}` : ''}
+                        {i.done && i.doneByName ? ` · ✓ ${i.doneByName}` : ''}
+                      </span>
+                    </span>
                   </button>
-                )}
-              </li>
-            ))}
+                  {!i.done && (!i.claimedById || claimedByMe) && (
+                    <button
+                      type="button"
+                      className={`btn-ghost shrink-0 px-2.5 text-xs ${claimedByMe ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500'}`}
+                      onClick={() => startTransition(() => claimSupplyAction(i.id, !claimedByMe))}
+                    >
+                      <Hand className="h-3.5 w-3.5" /> {claimedByMe ? 'Claimed' : "I'll bring"}
+                    </button>
+                  )}
+                  {(isAdmin || i.addedById === currentUserId) && (
+                    <button className="icon-btn text-slate-400" aria-label={`Delete ${i.text}`} onClick={() => startTransition(() => deleteSupplyAction(i.id))}>
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
 

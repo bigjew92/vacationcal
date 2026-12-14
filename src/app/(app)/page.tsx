@@ -19,6 +19,8 @@ export default async function CalendarPage() {
     color,
     startDate: b.startDate,
     endDate: b.endDate,
+    arrivalTime: b.arrivalTime,
+    departureTime: b.departureTime,
     guestCount: b.guestCount,
     notes: b.notes,
     allowOverlap: b.allowOverlap,
