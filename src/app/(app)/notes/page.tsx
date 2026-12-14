@@ -26,6 +26,7 @@ export default async function NotesPage() {
   const checkoutItems: CheckoutItemView[] = db
     .select({
       id: schema.checkoutItems.id,
+      section: schema.checkoutItems.section,
       text: schema.checkoutItems.text,
       done: schema.checkoutItems.done,
       doneAt: schema.checkoutItems.doneAt,

@@ -89,6 +89,9 @@ const MIGRATIONS: string[] = [
   ALTER TABLE notes ADD COLUMN is_checklist INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE notes ADD COLUMN checked_lines TEXT NOT NULL DEFAULT '[]';
   `,
+  /* 3: optional section headings on checkout items */ `
+  ALTER TABLE checkout_items ADD COLUMN section TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 const DEFAULT_HOUSE_INFO: [string, string, 'wifi' | 'door_code' | 'custom'][] = [

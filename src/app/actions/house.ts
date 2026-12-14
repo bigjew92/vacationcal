@@ -104,6 +104,37 @@ export async function resetCheckoutListAction() {
   done();
 }
 
+export async function saveCheckoutListAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireAdmin();
+  const raw = str(fd, 'items', 12000);
+  const parsed: { section: string; text: string }[] = [];
+  let currentSection = '';
+
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('#')) {
+      currentSection = line.replace(/^#+\s*/, '').trim().slice(0, 80);
+      continue;
+    }
+    const text = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim().slice(0, 200);
+    if (text) parsed.push({ section: currentSection, text });
+  }
+
+  const db = getDb();
+  const now = Date.now();
+  db.$client.transaction(() => {
+    db.delete(schema.checkoutItems).run();
+    parsed.forEach((item, i) => {
+      db.insert(schema.checkoutItems)
+        .values({ section: item.section, text: item.text, sortOrder: i, createdBy: user.id, createdAt: now })
+        .run();
+    });
+  })();
+  done();
+  return { ok: true };
+}
+
 // ---------- Pinned house info, Wi-Fi & Door code (admin) ----------
 
 export async function saveHouseInfoAction(_: ActionState, fd: FormData): Promise<ActionState> {
