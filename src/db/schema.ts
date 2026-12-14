@@ -46,6 +46,7 @@ export const supplies = sqliteTable('supplies', {
 
 export const checkoutItems = sqliteTable('checkout_items', {
   id: integer('id').primaryKey({ autoIncrement: true }),
+  section: text('section').notNull().default(''),
   text: text('text').notNull(),
   done: integer('done', { mode: 'boolean' }).notNull().default(false),
   doneBy: integer('done_by').references(() => users.id, { onDelete: 'set null' }),
