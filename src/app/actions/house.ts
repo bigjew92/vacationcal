@@ -2,9 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
-import { getDb, schema } from '@/db';
+import { getDb, schema, setSetting } from '@/db';
 import { requireAdmin, requireUser } from '@/lib/auth';
 import { str, type ActionState } from '@/lib/action-state';
+import { parseNotesSectionOrder, type NotesSectionId } from '@/lib/notes-sections';
 
 const CHECKOUT_RESET_MS = 24 * 60 * 60 * 1000;
 const done = () => revalidatePath('/notes');
@@ -223,5 +224,12 @@ export async function deleteNoteAction(id: number) {
   if (!note) return;
   if (note.userId !== user.id && user.role !== 'admin') return;
   db.delete(schema.notes).where(eq(schema.notes.id, id)).run();
+  done();
+}
+
+export async function saveNotesSectionOrderAction(order: NotesSectionId[]) {
+  await requireAdmin();
+  const normalized = parseNotesSectionOrder(JSON.stringify(order));
+  setSetting('notes_section_order', JSON.stringify(normalized));
   done();
 }

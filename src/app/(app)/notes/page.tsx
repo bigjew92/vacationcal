@@ -1,11 +1,14 @@
+import type { ReactNode } from 'react';
 import { and, asc, desc, eq, isNotNull, lte } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { getDb, schema } from '@/db';
+import { getDb, getSetting, schema } from '@/db';
 import { requireUser } from '@/lib/auth';
+import { parseNotesSectionOrder, type NotesSectionId } from '@/lib/notes-sections';
 import { CheckoutChecklist, type CheckoutItemView } from '@/components/notes/CheckoutChecklist';
 import { SuppliesList, type SupplyView } from '@/components/notes/SuppliesList';
 import { DedicatedAccessSections, HouseInfo, type InfoView } from '@/components/notes/HouseInfo';
 import { NotesFeed, type NoteView } from '@/components/notes/NotesFeed';
+import { SectionOrderBar } from '@/components/notes/SectionOrderBar';
 
 const CHECKOUT_RESET_MS = 24 * 60 * 60 * 1000;
 
@@ -90,13 +93,20 @@ export default async function NotesPage() {
     .all();
 
   const isAdmin = user.role === 'admin';
+  const sectionOrder = parseNotesSectionOrder(getSetting('notes_section_order'));
+
+  const sections: Record<NotesSectionId, ReactNode> = {
+    access: <DedicatedAccessSections key="access" wifi={wifi} doorCode={doorCode} isAdmin={isAdmin} />,
+    checkout: <CheckoutChecklist key="checkout" items={checkoutItems} currentUserId={user.id} isAdmin={isAdmin} />,
+    supplies: <SuppliesList key="supplies" items={supplies} currentUserId={user.id} isAdmin={isAdmin} />,
+    house_info: <HouseInfo key="house_info" items={customInfo} isAdmin={isAdmin} />,
+    notes: <NotesFeed key="notes" notes={notes} currentUserId={user.id} isAdmin={isAdmin} />,
+  };
+
   return (
     <div className="space-y-6">
-      <DedicatedAccessSections wifi={wifi} doorCode={doorCode} isAdmin={isAdmin} />
-      <CheckoutChecklist items={checkoutItems} currentUserId={user.id} isAdmin={isAdmin} />
-      <SuppliesList items={supplies} currentUserId={user.id} isAdmin={isAdmin} />
-      <HouseInfo items={customInfo} isAdmin={isAdmin} />
-      <NotesFeed notes={notes} currentUserId={user.id} isAdmin={isAdmin} />
+      {isAdmin && <SectionOrderBar order={sectionOrder} />}
+      {sectionOrder.map((id) => sections[id])}
     </div>
   );
 }
