@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
-import { Check, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   addCheckoutItemAction,
   deleteCheckoutItemAction,
@@ -22,14 +22,16 @@ export type CheckoutItemView = {
   createdById: number | null;
 };
 
-function groupBySection(items: CheckoutItemView[]): { section: string; items: CheckoutItemView[] }[] {
-  const groups: { section: string; items: CheckoutItemView[] }[] = [];
+type SectionGroup = { key: string; section: string; items: CheckoutItemView[] };
+
+function groupBySection(items: CheckoutItemView[]): SectionGroup[] {
+  const groups: SectionGroup[] = [];
   for (const item of items) {
     const last = groups[groups.length - 1];
     if (last && last.section === item.section) {
       last.items.push(item);
     } else {
-      groups.push({ section: item.section, items: [item] });
+      groups.push({ key: `${item.section || 'default'}-${groups.length}`, section: item.section, items: [item] });
     }
   }
   return groups;
@@ -61,21 +63,12 @@ export function CheckoutChecklist({
   currentUserId: number;
   isAdmin: boolean;
 }) {
-  const { state, onSubmit } = useFormAction(addCheckoutItemAction);
-  const formRef = useRef<HTMLFormElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [editingKey, setEditingKey] = useState<number | null>(null);
   const [, startTransition] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(items, (cur, upd: { id: number; done: boolean }) =>
     cur.map((i) => (i.id === upd.id ? { ...i, done: upd.done } : i)),
   );
-
-  useEffect(() => {
-    if (state.ok) {
-      formRef.current?.reset();
-      inputRef.current?.focus();
-    }
-  }, [state]);
 
   const toggle = (id: number, done: boolean) =>
     startTransition(async () => {
@@ -83,9 +76,10 @@ export function CheckoutChecklist({
       await toggleCheckoutItemAction(id, done);
     });
 
+  const total = optimistic.length;
   const remaining = optimistic.filter((i) => !i.done).length;
-  const completed = optimistic.length - remaining;
-  const groups = groupBySection(optimistic);
+  const completed = total - remaining;
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   return (
     <section>
@@ -107,10 +101,111 @@ export function CheckoutChecklist({
           )}
         </div>
       </div>
+
       <div className="card space-y-3">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium text-slate-700 dark:text-slate-200">
+              {total === 0 ? 'No steps yet' : remaining === 0 ? 'All steps completed ✓' : `${completed} of ${total} completed`}
+            </span>
+            {total > 0 && <span className="text-xs text-slate-500 dark:text-slate-400">{pct}%</span>}
+          </div>
+          {total > 0 && (
+            <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all ${remaining === 0 ? 'bg-emerald-500' : 'bg-sky-500'}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
+        </div>
+
+        <button type="button" className="btn-primary w-full justify-between" onClick={() => setSheetOpen(true)}>
+          <span className="flex items-center gap-2">
+            <ClipboardCheck className="h-4 w-4" /> Open checklist
+          </span>
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      <CheckoutSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        items={optimistic}
+        onToggle={toggle}
+        currentUserId={currentUserId}
+        isAdmin={isAdmin}
+      />
+
+      {editingKey !== null && (
+        <CheckoutBulkEditor key={editingKey} items={items} onClose={() => setEditingKey(null)} />
+      )}
+    </section>
+  );
+}
+
+function CheckoutSheet({
+  open,
+  onClose,
+  items,
+  onToggle,
+  currentUserId,
+  isAdmin,
+}: {
+  open: boolean;
+  onClose: () => void;
+  items: CheckoutItemView[];
+  onToggle: (id: number, done: boolean) => void;
+  currentUserId: number;
+  isAdmin: boolean;
+}) {
+  const { state, onSubmit } = useFormAction(addCheckoutItemAction);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [, startTransition] = useTransition();
+  const groups = groupBySection(items);
+
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    // Default to expanding the first incomplete section (or all if single group).
+    const initial: Record<string, boolean> = {};
+    const firstIncomplete = groups.find((g) => g.items.some((i) => !i.done)) ?? groups[0];
+    if (firstIncomplete) initial[firstIncomplete.key] = true;
+    setExpanded(initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (state.ok) formRef.current?.reset();
+  }, [state]);
+
+  const total = items.length;
+  const completed = items.filter((i) => i.done).length;
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Checkout checklist">
+      <div className="space-y-4">
+        {total > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-medium">
+                {completed === total ? 'All steps completed ✓' : `${completed} of ${total} completed`}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">{pct}%</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all ${completed === total ? 'bg-emerald-500' : 'bg-sky-500'}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         <form ref={formRef} onSubmit={onSubmit} className="flex gap-2">
           <input
-            ref={inputRef}
             name="text"
             className="input"
             placeholder="Add a checkout step…"
@@ -124,60 +219,88 @@ export function CheckoutChecklist({
         </form>
         <FormMessage state={state.ok ? {} : state} />
 
-        {optimistic.length === 0 ? (
-          <p className="py-4 text-center text-sm text-slate-500">No checkout steps yet.</p>
+        {items.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-500">No checkout steps yet.</p>
         ) : (
-          <div className="space-y-3">
-            {groups.map((group, gi) => (
-              <div key={`${group.section}-${gi}`}>
-                {group.section && (
-                  <h3 className="mb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {group.section}
-                  </h3>
-                )}
-                <ul className="divide-y divide-stone-100 dark:divide-slate-800">
-                  {group.items.map((i) => (
-                    <li key={i.id} className="flex items-center gap-3 py-1">
-                      <button
-                        type="button"
-                        onClick={() => toggle(i.id, !i.done)}
-                        role="checkbox"
-                        aria-checked={i.done}
-                        aria-label={i.text}
-                        className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
+          <div className="space-y-2">
+            {groups.map((group) => {
+              const groupDone = group.items.filter((i) => i.done).length;
+              const groupTotal = group.items.length;
+              const allGroupDone = groupDone === groupTotal;
+              const isOpen = groups.length === 1 ? true : !!expanded[group.key];
+              const title = group.section || 'Steps';
+
+              return (
+                <div key={group.key} className="overflow-hidden rounded-2xl border border-stone-200 dark:border-slate-800">
+                  {groups.length > 1 || group.section ? (
+                    <button
+                      type="button"
+                      onClick={() => setExpanded((prev) => ({ ...prev, [group.key]: !isOpen }))}
+                      aria-expanded={isOpen}
+                      className="flex min-h-[48px] w-full items-center justify-between gap-2 bg-stone-50 px-3.5 py-2.5 text-left dark:bg-slate-800/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 font-semibold text-sm">
+                        {isOpen ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                        <span className="truncate">{title}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          allGroupDone
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                            : 'bg-stone-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                        }`}
                       >
-                        <span
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
-                            i.done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300 dark:border-slate-600'
-                          }`}
-                        >
-                          {i.done && <Check className="h-4 w-4" strokeWidth={3} />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className={`block break-words ${i.done ? 'text-slate-400 line-through' : ''}`}>{i.text}</span>
-                          {i.done && (i.doneByName || i.doneAt) && (
-                            <span className="block text-xs text-slate-500 dark:text-slate-400">
-                              ✓ {i.doneByName ?? 'Someone'}
-                              {i.doneAt ? ` · ${timeAgo(i.doneAt)}` : ''}
+                        {allGroupDone ? 'Done ✓' : `${groupDone}/${groupTotal}`}
+                      </span>
+                    </button>
+                  ) : null}
+
+                  {isOpen && (
+                    <ul className="divide-y divide-stone-100 px-3 dark:divide-slate-800">
+                      {group.items.map((i) => (
+                        <li key={i.id} className="flex items-center gap-2 py-1">
+                          <button
+                            type="button"
+                            onClick={() => onToggle(i.id, !i.done)}
+                            role="checkbox"
+                            aria-checked={i.done}
+                            aria-label={i.text}
+                            className="flex min-h-[44px] flex-1 items-center gap-3 text-left"
+                          >
+                            <span
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                                i.done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300 dark:border-slate-600'
+                              }`}
+                            >
+                              {i.done && <Check className="h-4 w-4" strokeWidth={3} />}
                             </span>
+                            <span className="min-w-0">
+                              <span className={`block break-words text-[15px] ${i.done ? 'text-slate-400 line-through' : ''}`}>{i.text}</span>
+                              {i.done && (i.doneByName || i.doneAt) && (
+                                <span className="block text-xs text-slate-500 dark:text-slate-400">
+                                  ✓ {i.doneByName ?? 'Someone'}
+                                  {i.doneAt ? ` · ${timeAgo(i.doneAt)}` : ''}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                          {(isAdmin || i.createdById === currentUserId) && (
+                            <button
+                              type="button"
+                              className="icon-btn text-slate-400"
+                              aria-label={`Delete ${i.text}`}
+                              onClick={() => startTransition(() => deleteCheckoutItemAction(i.id))}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           )}
-                        </span>
-                      </button>
-                      {(isAdmin || i.createdById === currentUserId) && (
-                        <button
-                          type="button"
-                          className="icon-btn text-slate-400"
-                          aria-label={`Delete ${i.text}`}
-                          onClick={() => startTransition(() => deleteCheckoutItemAction(i.id))}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -187,11 +310,7 @@ export function CheckoutChecklist({
           </button>
         )}
       </div>
-
-      {editingKey !== null && (
-        <CheckoutBulkEditor key={editingKey} items={items} onClose={() => setEditingKey(null)} />
-      )}
-    </section>
+    </Sheet>
   );
 }
 
@@ -205,7 +324,7 @@ function CheckoutBulkEditor({ items, onClose }: { items: CheckoutItemView[]; onC
     <Sheet open onClose={onClose} title="Edit checkout checklist">
       <form onSubmit={onSubmit} className="space-y-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          One step per line. Start a line with <code className="font-mono"># Section Name</code> to group steps under a heading.
+          One step per line. Start a line with <code className="font-mono"># Section Name</code> to group steps under a collapsible heading.
         </p>
         <textarea
           name="items"
