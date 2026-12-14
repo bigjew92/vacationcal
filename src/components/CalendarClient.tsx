@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Users, X } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronLeft, ChevronRight, ClipboardCheck, KeyRound, Plus, Users, Wifi, X } from 'lucide-react';
 import { addDays, formatRange, formatWithWeekday, nightsBetween, toIso, todayIso } from '@/lib/dates';
 import { Avatar } from './ui';
 import { BookingSheet } from './BookingSheet';
@@ -13,6 +14,8 @@ export type BookingView = {
   color: string;
   startDate: string;
   endDate: string;
+  arrivalTime: string | null;
+  departureTime: string | null;
   guestCount: number | null;
   notes: string | null;
   allowOverlap: boolean;
@@ -108,10 +111,41 @@ export function CalendarClient({
 
   const canEdit = (b: BookingView) => isAdmin || b.userId === currentUserId;
 
+  const soonCutoff = today ? addDays(today, 2) : '';
+  const myUpcomingStay = today
+    ? bookings.find((b) => b.userId === currentUserId && b.endDate >= today && b.startDate <= soonCutoff)
+    : undefined;
+
   if (!cursor) return <div className="card h-96 animate-pulse" />;
 
   return (
     <div className="space-y-4">
+      {myUpcomingStay && (
+        <div className="card border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-sky-950 dark:text-sky-100">
+                {myUpcomingStay.startDate <= today
+                  ? "You're checked in!"
+                  : myUpcomingStay.startDate === today
+                    ? 'Your stay starts today!'
+                    : `Your stay starts ${formatWithWeekday(myUpcomingStay.startDate)}`}
+              </p>
+              <p className="text-xs text-sky-800/80 dark:text-sky-200/80">
+                {formatRange(myUpcomingStay.startDate, myUpcomingStay.endDate)}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/notes" className="btn-secondary px-3 text-xs">
+                <Wifi className="h-3.5 w-3.5" /> <KeyRound className="h-3.5 w-3.5" /> Wi-Fi &amp; Door code
+              </Link>
+              <Link href="/notes" className="btn-primary px-3 text-xs">
+                <ClipboardCheck className="h-3.5 w-3.5" /> Checklists
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="card p-3 sm:p-4">
         <div className="mb-2 flex items-center justify-between">
           <button className="icon-btn" onClick={() => shiftMonth(-1)} aria-label="Previous month">
@@ -257,13 +291,15 @@ function BookingRow({ b, today, onClick }: { b: BookingView; today: string; onCl
             {b.allowOverlap && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">Shared</span>}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-300">{formatRange(b.startDate, b.endDate)}</p>
-          <p className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
             <span>{nights} night{nights === 1 ? '' : 's'}</span>
             {b.guestCount ? (
               <span className="inline-flex items-center gap-1">
                 <Users className="h-3 w-3" /> {b.guestCount}
               </span>
             ) : null}
+            {b.arrivalTime && <span>In: {b.arrivalTime}</span>}
+            {b.departureTime && <span>Out: {b.departureTime}</span>}
           </p>
           {b.notes && <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-300">{b.notes}</p>}
         </div>

@@ -92,6 +92,50 @@ const MIGRATIONS: string[] = [
   /* 3: optional section headings on checkout items */ `
   ALTER TABLE checkout_items ADD COLUMN section TEXT NOT NULL DEFAULT '';
   `,
+  /* 4: arrival/departure times, supplies claims, arrival checklist, note photos, push/email notifications, audit logs, magic login links */ `
+  ALTER TABLE users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN notify_push INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN notify_bookings INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN notify_notes INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE bookings ADD COLUMN arrival_time TEXT;
+  ALTER TABLE bookings ADD COLUMN departure_time TEXT;
+  ALTER TABLE supplies ADD COLUMN claimed_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE notes ADD COLUMN photo_path TEXT;
+  CREATE TABLE arrival_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    section TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    done_at INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    user_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE login_tokens (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  `,
 ];
 
 const DEFAULT_HOUSE_INFO: [string, string, 'wifi' | 'door_code' | 'custom'][] = [
@@ -106,6 +150,12 @@ const DEFAULT_CHECKOUT_ITEMS = [
   'Take out trash',
   'Lock all doors & windows',
   'Set thermostat',
+];
+
+const DEFAULT_ARRIVAL_ITEMS = [
+  'Open main water valve (if winterized)',
+  'Turn on hot & cold laundry water valves',
+  'Check thermostat & lights',
 ];
 
 function migrate(sqlite: Database.Database) {
@@ -186,6 +236,32 @@ function migrate(sqlite: Database.Database) {
       sqlite.prepare(`INSERT INTO settings (key, value) VALUES ('dedicated_sections_v2', '1')`).run();
     })();
   }
+
+  const v4Seeded = sqlite.prepare(`SELECT value FROM settings WHERE key = 'enhancements_v4_seeded'`).get();
+  if (!v4Seeded) {
+    sqlite.transaction(() => {
+      const contactsRow = sqlite
+        .prepare(`SELECT id FROM house_info WHERE kind = 'contacts' OR lower(label) LIKE '%emergency%' OR lower(label) LIKE '%contact%' LIMIT 1`)
+        .get() as { id: number } | undefined;
+      if (contactsRow) {
+        sqlite.prepare(`UPDATE house_info SET kind = 'contacts' WHERE id = ?`).run(contactsRow.id);
+      } else {
+        sqlite
+          .prepare(`INSERT INTO house_info (label, value, kind, sort_order, updated_at) VALUES ('Emergency & local contacts', '', 'contacts', 2, ?)`)
+          .run(now);
+      }
+
+      const arrivalCount = (sqlite.prepare(`SELECT COUNT(*) AS c FROM arrival_items`).get() as { c: number }).c;
+      if (arrivalCount === 0) {
+        const insertArrival = sqlite.prepare(
+          `INSERT INTO arrival_items (text, sort_order, created_at) VALUES (?, ?, ?)`,
+        );
+        DEFAULT_ARRIVAL_ITEMS.forEach((text, i) => insertArrival.run(text, i, now));
+      }
+
+      sqlite.prepare(`INSERT INTO settings (key, value) VALUES ('enhancements_v4_seeded', '1')`).run();
+    })();
+  }
 }
 
 type DB = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
@@ -223,6 +299,22 @@ export function setSetting(key: string, value: string) {
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
     )
     .run(key, value);
+}
+
+export function getDataDir(): string {
+  const file = process.env.DATABASE_PATH || path.join(process.cwd(), 'data', 'vacation-home.db');
+  return path.dirname(file);
+}
+
+export function recordAudit(userId: number | null, userName: string, action: string, detail = '') {
+  try {
+    getDb()
+      .insert(schema.auditLogs)
+      .values({ userId, userName, action, detail: detail.slice(0, 500), createdAt: Date.now() })
+      .run();
+  } catch (err) {
+    console.error('[audit] failed to record:', err);
+  }
 }
 
 export { schema };
